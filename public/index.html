@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b2545">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<title>Policetatic: E-Beat Management</title>
+<link rel="stylesheet" href="/style.css">
+<header><b>Policetatic</b><span id="who"></span><button id="logout" hidden>Log out</button></header>
+<p id="msg" role="status"></p>
+
+<form id="login" class="card narrow" hidden>
+  <h2>Sign in</h2>
+  <input name="badge" placeholder="Badge number" required>
+  <input name="password" type="password" placeholder="Password" required>
+  <button>Log in</button>
+</form>
+
+<main id="officer" class="narrow" hidden>
+  <button id="sos" class="danger">SOS: alert supervisor</button>
+  <p id="queued"></p>
+  <div class="card"><h2>My beats and tasks</h2><div id="tasks"></div></div>
+  <div class="card"><h2 id="duty"></h2><button id="toggle"></button></div>
+  <form id="report" class="card">
+    <h2>New activity report</h2>
+    <select name="type"></select>
+    <textarea name="details" rows="4" maxlength="4000" placeholder="What happened?" required></textarea>
+    <button>Submit report</button>
+  </form>
+  <div class="card"><h2>My recent reports</h2><div id="mine"></div></div>
+</main>
+
+<main id="supervisor" hidden>
+  <div id="alerts"></div>
+  <div id="stats" class="stats"></div>
+  <form id="assign" class="card row"><h2>Assign beat or task</h2><select name="badge" required></select>
+    <input name="note" placeholder="Beat area and instructions" maxlength="500" required><button>Assign</button></form>
+  <div class="card scroll"><h2>Beats and tasks</h2><table id="work"></table></div>
+  <div class="card scroll"><h2>Officers</h2><table id="people"></table></div>
+  <form id="filters" class="card row">
+    <label>From <input type="date" name="from"></label>
+    <label>To <input type="date" name="to"></label>
+    <select name="officer"></select>
+    <select name="type"></select>
+    <a id="csv" href="/api/export.csv">Download CSV</a>
+  </form>
+  <div class="card scroll"><h2>Attendance</h2><table id="att"></table></div>
+  <div class="card scroll"><h2>Activity reports</h2><table id="rep"></table></div>
+  <form id="add" class="card row">
+    <h2>Add officer</h2>
+    <input name="badge" placeholder="Badge number" required>
+    <input name="name" placeholder="Full name" required>
+    <input name="password" type="password" placeholder="Password (8+)" minlength="8" required>
+    <button>Add</button>
+  </form>
+</main>
+<form id="password" class="card narrow" hidden><h2>Change password</h2>
+  <input name="current" type="password" placeholder="Current password" required>
+  <input name="next" type="password" placeholder="New password (8+)" minlength="8" required><button>Change</button></form>
+<script src="/app.js"></script>
+</html>

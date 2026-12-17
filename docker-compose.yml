@@ -1,0 +1,15 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment: { POSTGRES_USER: ebeat, POSTGRES_PASSWORD: ebeat, POSTGRES_DB: ebeat }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "ebeat"], interval: 3s, retries: 20 }
+    restart: unless-stopped
+  server:
+    build: .
+    environment: { DATABASE_URL: "postgres://ebeat:ebeat@db:5432/ebeat" }
+    ports: ["3000:3000"]
+    volumes: [appdata:/app/data]
+    depends_on: { db: { condition: service_healthy } }
+    restart: unless-stopped
+volumes: { pgdata: {}, appdata: {} }
