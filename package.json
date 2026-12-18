@@ -1,1 +1,19 @@
-{"name":"policetatic","version":"1.0.0","private":true,"scripts":{"start":"node server.js","test":"node --test test.js"},"engines":{"node":">=22.13"},"dependencies":{"pg":"^8.23.1"}}
+{
+  "name": "policetatic",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test --test-concurrency=1 \"test/**/*.test.js\"",
+    "test:mobile": "node --test \"mobile/test/*.test.js\"",
+    "reset-password": "node scripts/reset-password.js"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "pdfkit": "^0.21.0",
+    "pg": "^8.23.1",
+    "web-push": "^4.0.0"
+  }
+}

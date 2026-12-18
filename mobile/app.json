@@ -1,15 +1,23 @@
 {
   "expo": {
-    "name": "mobile",
-    "slug": "mobile",
+    "name": "Policetatic",
+    "slug": "policetatic",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.policetatic.ebeat",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Policetatic uses your location for check-in, reports, SOS alerts and while you are on duty.",
+        "NSCameraUsageDescription": "Policetatic uses the camera to attach photos to reports.",
+        "NSPhotoLibraryUsageDescription": "Policetatic lets you attach photos from your library to reports."
+      }
     },
     "android": {
+      "package": "com.policetatic.ebeat",
+      "permissions": ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "CAMERA", "POST_NOTIFICATIONS"],
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -17,6 +25,11 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       }
     },
+    "plugins": [
+      ["expo-location", { "locationWhenInUsePermission": "Policetatic uses your location for check-in, reports, SOS alerts and while you are on duty." }],
+      ["expo-image-picker", { "photosPermission": "Policetatic lets you attach photos from your library to reports.", "cameraPermission": "Policetatic uses the camera to attach photos to reports." }],
+      ["expo-notifications", { "color": "#13315c" }]
+    ],
     "web": {
       "favicon": "./assets/favicon.png"
     }

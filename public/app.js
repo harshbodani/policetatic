@@ -1,176 +1,145 @@
-const $ = s => document.querySelector(s);
-let me, stream;
+import { $, state, say, call, el } from './js/util.js';
+import { loadStrings, apply, langSelect, t } from './js/i18n.js';
+import * as officer from './js/officer.js';
+import * as boss from './js/boss.js';
 
-async function call(url, data) {
-  const res = await fetch(url, data && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
-  const out = await res.json();
-  if (!res.ok) throw Object.assign(new Error(out.error), { status: res.status });
-  return out;
+let installEvent = null;
+
+// ---------- theme: follows the device, with a manual override ----------
+const MODES = ['auto', 'light', 'dark'];
+const mode = () => { try { return localStorage.getItem('theme') || 'auto'; } catch { return 'auto'; } };
+function applyTheme() {
+  const m = mode();
+  if (m === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = m;
+  $('#theme').textContent = t('w.theme.' + m);
 }
-const el = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
-const when = t => t ? new Date(t).toLocaleString() : 'On duty';
-const location_ = () => new Promise(done => {
-  if (!navigator.geolocation) return done('');
-  navigator.geolocation.getCurrentPosition(
-    p => done(`${p.coords.latitude.toFixed(5)}, ${p.coords.longitude.toFixed(5)}`),
-    () => done(''), { timeout: 8000 });
-});
-const options = (select, list, all) => {
-  const old = select.value;
-  select.replaceChildren(...(all ? [new Option(all, '')] : []), ...list.map(([v, t]) => new Option(t, v)));
-  if (old) select.value = old;
+$('#theme').onclick = () => {
+  const next = MODES[(MODES.indexOf(mode()) + 1) % 3];
+  try { localStorage.setItem('theme', next); } catch { /* ignore */ }
+  applyTheme();
 };
-const table = (node, head, rows) => node.replaceChildren(...[head, ...rows].map((r, i) => {
-  const tr = el('tr', '');
-  tr.append(...r.map(c => {
-    const cellEl = el(i ? 'td' : 'th', '');
-    cellEl.append(c ?? '');
-    return cellEl;
-  }));
-  return tr;
-}));
 
+// ---------- install and push ----------
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvent = e; $('#install').hidden = false; });
+addEventListener('appinstalled', () => { $('#install').hidden = true; });
+$('#install').onclick = async () => { if (installEvent) { installEvent.prompt(); await installEvent.userChoice; installEvent = null; $('#install').hidden = true; } };
+
+const b64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+async function currentSub() { try { return await (await navigator.serviceWorker.ready).pushManager.getSubscription(); } catch { return null; } }
+async function pushButton() {
+  const b = $('#push');
+  b.hidden = !(state.me && state.me.vapid && pushSupported());
+  if (b.hidden) return;
+  const sub = await currentSub();
+  b.textContent = sub ? t('w.push.on') : Notification.permission === 'denied' ? t('w.push.denied') : t('w.push.enable');
+  b.disabled = Notification.permission === 'denied' && !sub;
+  b.onclick = async () => {
+    b.disabled = true;
+    try {
+      const existing = await currentSub();
+      if (existing) {
+        await call('/api/push/unsubscribe', { endpoint: existing.endpoint });
+        await existing.unsubscribe();
+      } else if (await Notification.requestPermission() === 'granted') {
+        const sub2 = await (await navigator.serviceWorker.ready).pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(state.me.vapid) });
+        const j = sub2.toJSON();
+        await call('/api/push/subscribe', { kind: 'web', endpoint: j.endpoint, keys: j.keys });
+      }
+    } catch (e) { say(e.message); }
+    b.disabled = false;
+    pushButton();
+  };
+}
+
+// ---------- main refresh ----------
 async function refresh() {
+  let offline = false;
   try {
-    me = await call('/api/me');
-    localStorage.setItem('me', JSON.stringify(me));
+    state.me = await call('/api/me');
+    try { localStorage.setItem('me', JSON.stringify(state.me)); } catch { /* full or private */ }
   } catch (e) {
-    if (e.status !== 401) {
-      me = JSON.parse(localStorage.getItem('me'));
-      $('#msg').textContent = 'Offline: showing saved information';
+    if (e.status === 401) {
+      try { localStorage.removeItem('me'); } catch { /* ignore */ }
+      state.me = null;
     } else {
-      localStorage.removeItem('me');
-      me = null;
+      offline = true;
+      try { state.me = JSON.parse(localStorage.getItem('me')); } catch { state.me = null; }
     }
-    stream?.close();
+    boss.stop();
   }
+  $('#offline').hidden = !offline;
+  render(offline);
+}
+state.reconnect = () => refresh();
+
+function render(offline = false) {
+  const { me } = state, isBoss = me && me.user.role !== 'officer';
   $('#password').hidden = !me;
   $('#login').hidden = !!me;
   $('#logout').hidden = !me;
-  $('#who').textContent = me ? `${me.user.name} (${me.user.badge})` : '';
-  const boss = me?.user.role === 'supervisor';
-  $('#officer').hidden = !me || boss;
-  $('#supervisor').hidden = !boss;
-  if (!me) return;
-  const types = me.types.map(t => [t, t]);
-  if (boss) {
-    options($('#filters [name=type]'), types, 'All types');
-    if (!stream || stream.readyState === 2) {
-      stream = new EventSource('/api/stream');
-      stream.onmessage = () => act(dashboard);
-    }
-    return dashboard();
-  }
-  options($('#report [name=type]'), types);
-  $('#tasks').replaceChildren(...me.tasks.map(t => {
-    const p = el('p', (t.done ? '✓ ' : '') + t.note + ' ');
-    if (!t.done) p.append(btn('Mark done', () => post('/api/tasks/done', { id: t.id })));
-    return p;
-  }));
-  showQueue();
-  $('#duty').textContent = me.onDuty ? 'You are on duty' : 'You are off duty';
-  $('#toggle').textContent = me.onDuty ? 'Check out' : 'Check in';
-  $('#mine').replaceChildren(...me.reports.map(r => el('p', `${when(r.created)} · ${r.type}: ${r.details}`)));
+  $('#who').textContent = me ? `${me.user.name} (${me.user.badge}) · ${t('role.' + me.user.role)}${me.user.station ? ' · ' + me.user.station : ''}` : '';
+  $('#officer').hidden = !me || isBoss;
+  $('#supervisor').hidden = !isBoss;
+  if (!me) { officer.stopPings(); pushButton(); return; }
+  if (isBoss) {
+    officer.stopPings();
+    boss.show();
+    if (!offline) boss.load().catch(e => say(e.message));
+  } else officer.render();
+  pushButton();
 }
 
-async function dashboard() {
-  const f = new FormData($('#filters'));
-  const p = new URLSearchParams({ officer: f.get('officer') || '', type: f.get('type') || '' });
-  if (f.get('from')) p.set('from', new Date(f.get('from') + 'T00:00:00').toISOString());
-  if (f.get('to')) p.set('to', new Date(f.get('to') + 'T23:59:59.999').toISOString());
-  const d = await call('/api/dashboard?' + p);
-  $('#csv').href = '/api/export.csv?' + p;
-  options($('#filters [name=officer]'), d.officers.map(o => [o.badge, `${o.name} (${o.badge})`]), 'All officers');
-  const hours = d.attendance.reduce((s, a) => s + (new Date(a.check_out || Date.now()) - new Date(a.check_in)) / 3600000, 0);
-  $('#stats').replaceChildren(...[['On duty now', d.onDuty], ['Officers', d.officers.length],
-    ['Duty hours', hours.toFixed(1)], ['Reports', d.reports.length],
-    ['Incidents', d.reports.filter(r => r.type === 'Incident').length]].map(([label, n]) => {
-    const box = el('div', label);
-    box.prepend(el('b', n));
-    return box;
-  }));
-  $('#alerts').replaceChildren(...d.alerts.map(a => {
-    const box = el('div', `SOS from ${a.name} (${a.badge}) at ${when(a.created)}. Location: ${a.loc || 'not shared'} `);
-    box.className = 'alert';
-    box.append(btn('Resolve', () => post('/api/alerts/resolve', { id: a.id })));
-    return box;
-  }));
-  options($('#assign [name=badge]'), d.officers.filter(o => !o.off).map(o => [o.badge, o.name]));
-  table($('#work'), ['Officer', 'Beat or task', 'Status'], d.tasks.map(t => [t.name, t.note, t.done ? 'Done ' + when(t.done) : 'Open']));
-  table($('#people'), ['Officer', 'Badge', 'Access', 'Password'], d.officers.map(o => [o.name, o.badge,
-    btn(o.off ? 'Enable' : 'Disable', () => post('/api/officers/toggle', { badge: o.badge })),
-    btn('Reset', async () => {
-      const password = prompt('New password for ' + o.name + ' (8+ characters)');
-      if (password) await post('/api/officers/reset', { badge: o.badge, password });
-    })]));
-  table($('#att'), ['Officer', 'Check in', 'Check out', 'Location in', 'Location out'],
-    d.attendance.map(a => [a.name, when(a.check_in), when(a.check_out), a.in_loc, a.out_loc]));
-  table($('#rep'), ['Time', 'Officer', 'Type', 'Details', 'Location'],
-    d.reports.map(r => [when(r.created), r.name, r.type, r.details, r.loc]));
-}
-
-async function act(fn) {
-  $('#msg').textContent = '';
-  try { await fn(); } catch (e) { $('#msg').textContent = e.message; }
-}
-const submit = (id, fn) => $(id).addEventListener('submit', e => {
-  e.preventDefault();
-  const form = e.target, button = e.submitter;
-  if (button) button.disabled = true;
-  act(async () => { await fn(Object.fromEntries(new FormData(form)), form); })
-    .finally(() => { if (button) button.disabled = false; });
-});
-
-submit('#login', async (d, form) => { await call('/api/login', d); form.reset(); await refresh(); });
-submit('#report', async (d, form) => {
-  const item = { ...d, loc: await location_(), at: new Date().toISOString(), key: Date.now() + '-' + Math.random(), badge: me.user.badge };
-  save([...queue(), item]);
-  form.reset();
-  await flush();
-  await refresh();
-});
-submit('#add', async (d, form) => { await call('/api/officers', d); form.reset(); });
-$('#filters').addEventListener('change', () => act(dashboard));
-$('#toggle').onclick = () => act(async () => {
-  $('#toggle').disabled = true;
-  try { await call('/api/attendance', { loc: await location_() }); await refresh(); }
-  finally { $('#toggle').disabled = false; }
-});
-$('#logout').onclick = () => act(async () => { await call('/api/logout', {}); await refresh(); });
-const queue = () => JSON.parse(localStorage.getItem('queue') || '[]');
-const save = list => localStorage.setItem('queue', JSON.stringify(list));
-const btn = (label, fn) => Object.assign(el('button', label), { type: 'button', onclick: () => act(fn) });
-const post = async (url, data) => { await call(url, data); await refresh(); };
-function showQueue() {
-  const n = queue().filter(i => i.badge === me.user.badge).length;
-  $('#queued').textContent = n ? n + ' report(s) waiting to be sent' : '';
-}
-let flushing = false;
-async function flush() {
-  if (flushing || !me) return;
-  flushing = true;
-  try {
-    for (const item of queue().filter(i => i.badge === me.user.badge)) {
-      try { await call('/api/reports', item); }
-      catch (e) {
-        if (!e.status || e.status === 401 || e.status >= 500) break;
-        $('#msg').textContent = 'Report not accepted: ' + e.message + ' (' + item.details + ')';
-      }
-      save(queue().filter(i => i.key !== item.key));
-    }
-  } finally { flushing = false; showQueue(); }
-}
-submit('#assign', async (d, form) => { await post('/api/tasks', d); form.reset(); });
-submit('#password', async (d, form) => { await call('/api/password', d); form.reset(); $('#msg').textContent = 'Password changed'; });
-$('#sos').onclick = () => {
-  if (!confirm('Send an SOS alert to your supervisor?')) return;
-  act(async () => {
-    try { await call('/api/sos', { loc: await location_() }); $('#msg').textContent = 'SOS sent'; }
-    catch (e) { throw new Error('SOS NOT sent (' + e.message + '). Call 112.'); }
+// ---------- forms ----------
+function submit(sel, fn) {
+  $(sel).addEventListener('submit', async e => {
+    e.preventDefault();
+    const form = e.target, b = e.submitter;
+    b && (b.disabled = true);
+    say('');
+    try { await fn(Object.fromEntries(new FormData(form)), form); } catch (err) { say(err.message); } finally { b && (b.disabled = false); }
   });
+}
+submit('#login', async (d, f) => { await call('/api/login', d); f.reset(); await refresh(); await officer.flush(); });
+submit('#password', async (d, f) => { await call('/api/password', d); f.reset(); say(t('w.pw.done'), true); });
+
+$('#logout').onclick = async () => {
+  try {
+    const sub = pushSupported() ? await currentSub() : null;
+    if (sub) await sub.unsubscribe().catch(() => {}); // this device stops getting this person's notifications
+    await call('/api/logout', sub ? { endpoint: sub.endpoint } : {});
+  } catch { /* already signed out or offline */ }
+  officer.stopPings();
+  await refresh();
 };
-const sync = () => act(async () => { if (me && me.user.role === 'officer') { await flush(); await refresh(); } });
+
+officer.wire(refresh);
+boss.wire();
+
+// ---------- offline, sync and updates ----------
+const sync = async () => { if (state.me?.user.role === 'officer') { await officer.flush(); await refresh(); } };
 addEventListener('online', sync);
 setInterval(sync, 30000);
-navigator.serviceWorker?.register('/sw.js');
-act(async () => { await refresh(); await flush(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+
+function watchUpdates(reg) {
+  const ready = w => w && w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) $('#update').hidden = false; });
+  if (reg.waiting && navigator.serviceWorker.controller) $('#update').hidden = false;
+  reg.addEventListener('updatefound', () => ready(reg.installing));
+  $('#reload').onclick = () => reg.waiting?.postMessage('skip');
+}
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').then(watchUpdates).catch(() => {});
+  // Reload only after the person asked for an update. On a first visit the worker also takes control; reloading then would wipe a half-typed form.
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloading) { reloading = true; location.reload(); } });
+}
+
+// ---------- start ----------
+await loadStrings();
+langSelect($('#lang'), () => { applyTheme(); render(!$('#offline').hidden); });
+apply();
+applyTheme();
+await refresh();
+await officer.flush();

@@ -11,7 +11,7 @@ test('officer and supervisor workflow', async () => {
   await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public');
   await db.end();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ebeat-'));
-  const server = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: { ...process.env, DATA_DIR: dir, DATABASE_URL: url, PORT: '3457' } });
+  const server = spawn(process.execPath, ['server.js'], { cwd: path.join(__dirname, '..'), env: { ...process.env, DATA_DIR: dir, DATABASE_URL: url, PORT: '3457', PUSH: 'off' } });
   server.stderr.pipe(process.stderr);
   try {
     const password = await new Promise((done, fail) => {

@@ -1,62 +1,283 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0b2545">
+<meta name="color-scheme" content="light dark">
 <link rel="manifest" href="/manifest.json">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <title>Policetatic: E-Beat Management</title>
+<link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="/style.css">
-<header><b>Policetatic</b><span id="who"></span><button id="logout" hidden>Log out</button></header>
-<p id="msg" role="status"></p>
+</head>
+<body>
+<a class="skip" href="#content" data-i18n="w.skip">Skip to content</a>
+<header>
+  <b data-i18n="app.name">Policetatic</b>
+  <span id="who"></span>
+  <div class="tools">
+    <label class="sr" for="lang" data-i18n="w.language">Language</label>
+    <select id="lang"></select>
+    <button id="theme" type="button" class="ghost"></button>
+    <button id="install" type="button" class="ghost" hidden data-i18n="w.install">Install app</button>
+    <button id="push" type="button" class="ghost" hidden></button>
+    <button id="logout" type="button" class="ghost" hidden data-i18n="w.logout">Log out</button>
+  </div>
+</header>
+<div id="msg" role="status" aria-live="polite"></div>
+<div id="offline" class="banner" role="status" hidden><span data-i18n="w.offline">Offline: showing saved information</span></div>
+<div id="update" class="banner" role="status" hidden>
+  <span data-i18n="w.update">A new version is available.</span>
+  <button id="reload" type="button" data-i18n="w.reload">Reload</button>
+</div>
 
+<div id="content">
 <form id="login" class="card narrow" hidden>
-  <h2>Sign in</h2>
-  <input name="badge" placeholder="Badge number" required>
-  <input name="password" type="password" placeholder="Password" required>
-  <button>Log in</button>
+  <h2 data-i18n="w.signin">Sign in</h2>
+  <label class="sr" for="l-badge" data-i18n="w.badge">Badge number</label>
+  <input id="l-badge" name="badge" autocomplete="username" autocapitalize="characters" data-i18n-placeholder="w.badge" required>
+  <label class="sr" for="l-pass" data-i18n="w.password">Password</label>
+  <input id="l-pass" name="password" type="password" autocomplete="current-password" data-i18n-placeholder="w.password" required>
+  <button data-i18n="w.login">Log in</button>
 </form>
 
 <main id="officer" class="narrow" hidden>
-  <button id="sos" class="danger">SOS: alert supervisor</button>
-  <p id="queued"></p>
-  <div class="card"><h2>My beats and tasks</h2><div id="tasks"></div></div>
-  <div class="card"><h2 id="duty"></h2><button id="toggle"></button></div>
+  <button id="sos" type="button" class="danger" data-i18n="w.sos">SOS: alert supervisor</button>
+  <p id="queued" role="status"></p>
+  <section class="card" aria-labelledby="h-tasks">
+    <h2 id="h-tasks" data-i18n="w.tasks">My beats and tasks</h2>
+    <div id="tasks"></div>
+  </section>
+  <section class="card" aria-labelledby="duty">
+    <h2 id="duty"></h2>
+    <button id="toggle" type="button"></button>
+    <p id="sharing" class="muted" hidden data-i18n="w.sharing"></p>
+  </section>
   <form id="report" class="card">
-    <h2>New activity report</h2>
-    <select name="type"></select>
-    <textarea name="details" rows="4" maxlength="4000" placeholder="What happened?" required></textarea>
-    <button>Submit report</button>
+    <h2 data-i18n="w.report.new">New activity report</h2>
+    <label class="sr" for="r-type" data-i18n="w.report.type">Report type</label>
+    <select id="r-type" name="type"></select>
+    <label class="sr" for="r-details" data-i18n="w.report.details">What happened?</label>
+    <textarea id="r-details" name="details" rows="4" maxlength="4000" data-i18n-placeholder="w.report.details" required></textarea>
+    <div class="row">
+      <label class="file ghost-btn">
+        <span data-i18n="w.photo.add">Add photo</span>
+        <input id="photo" type="file" accept="image/*" capture="environment" multiple>
+      </label>
+      <button id="rec" type="button" class="ghost-btn" hidden data-i18n="w.voice.record">Record voice note</button>
+    </div>
+    <p id="recstate" class="muted" hidden></p>
+    <div id="attached" class="thumbs"></div>
+    <p class="muted" data-i18n="w.attach.max">You can attach up to 5 files.</p>
+    <button data-i18n="w.report.submit">Submit report</button>
   </form>
-  <div class="card"><h2>My recent reports</h2><div id="mine"></div></div>
+  <section class="card" aria-labelledby="h-mine">
+    <h2 id="h-mine" data-i18n="w.mine">My recent reports</h2>
+    <div id="mine"></div>
+  </section>
 </main>
 
 <main id="supervisor" hidden>
-  <div id="alerts"></div>
+  <div id="alerts" aria-live="assertive"></div>
   <div id="stats" class="stats"></div>
-  <form id="assign" class="card row"><h2>Assign beat or task</h2><select name="badge" required></select>
-    <input name="note" placeholder="Beat area and instructions" maxlength="500" required><button>Assign</button></form>
-  <div class="card scroll"><h2>Beats and tasks</h2><table id="work"></table></div>
-  <div class="card scroll"><h2>Officers</h2><table id="people"></table></div>
-  <form id="filters" class="card row">
-    <label>From <input type="date" name="from"></label>
-    <label>To <input type="date" name="to"></label>
-    <select name="officer"></select>
-    <select name="type"></select>
-    <a id="csv" href="/api/export.csv">Download CSV</a>
+
+  <section class="card" aria-labelledby="h-map">
+    <h2 id="h-map" data-i18n="w.map">Map</h2>
+    <div class="row layers" id="layers">
+      <label><input type="checkbox" data-layer="officers" checked> <i class="dot c-officer"></i><span data-i18n="w.layer.officers">Officers</span></label>
+      <label><input type="checkbox" data-layer="sos" checked> <i class="dot c-sos"></i><span data-i18n="w.layer.sos">SOS</span></label>
+      <label><input type="checkbox" data-layer="routes" checked> <i class="dot c-route"></i><span data-i18n="w.layer.routes">Routes</span></label>
+      <label><input type="checkbox" data-layer="zones" checked> <i class="dot c-zone"></i><span data-i18n="w.layer.zones">Zones</span></label>
+      <label><input type="checkbox" data-layer="reports"> <i class="dot c-report"></i><span data-i18n="w.layer.reports">Reports</span></label>
+      <label><input type="checkbox" data-layer="checkins"> <i class="dot c-checkin"></i><span data-i18n="w.layer.checkins">Check-ins</span></label>
+      <label><i class="dot c-warn"></i><span data-i18n="flag.outside-zone">Outside assigned zone</span></label>
+      <button id="fit" type="button" class="ghost-btn" data-i18n="w.map.fit">Fit map</button>
+    </div>
+    <p class="muted" data-i18n="w.map.hint">Click the map to set the centre of a new zone.</p>
+    <div id="map" role="application" data-i18n-aria="w.map"></div>
+  </section>
+
+  <section class="card" aria-labelledby="h-charts">
+    <h2 id="h-charts" data-i18n="w.charts">Activity charts</h2>
+    <div class="charts">
+      <figure><figcaption data-i18n="w.chart.days">Reports per day</figcaption><div id="chart-days"></div></figure>
+      <figure><figcaption data-i18n="w.chart.types">Reports by type</figcaption><div id="chart-types"></div></figure>
+      <figure><figcaption data-i18n="w.chart.hours">Duty hours per officer</figcaption><div id="chart-hours"></div></figure>
+    </div>
+  </section>
+
+  <form id="assign" class="card">
+    <h2 data-i18n="w.assign">Assign beat or task</h2>
+    <div class="grid">
+      <label>
+        <span data-i18n="w.officer">Officer</span>
+        <select name="badge" required></select>
+      </label>
+      <label class="wide">
+        <span data-i18n="w.task.note">Beat area and instructions</span>
+        <input name="note" maxlength="500" required>
+      </label>
+      <label>
+        <span data-i18n="w.task.due">Due date and time</span>
+        <input name="due" type="datetime-local">
+      </label>
+      <label>
+        <span data-i18n="w.task.priority">Priority</span>
+        <select name="priority"></select>
+      </label>
+      <label>
+        <span data-i18n="w.task.repeat">Repeat</span>
+        <select name="repeat"></select>
+      </label>
+      <label>
+        <span data-i18n="w.task.zone">Zone</span>
+        <select name="zone_id"></select>
+      </label>
+    </div>
+    <button data-i18n="w.assignbtn">Assign</button>
   </form>
-  <div class="card scroll"><h2>Attendance</h2><table id="att"></table></div>
-  <div class="card scroll"><h2>Activity reports</h2><table id="rep"></table></div>
-  <form id="add" class="card row">
-    <h2>Add officer</h2>
-    <input name="badge" placeholder="Badge number" required>
-    <input name="name" placeholder="Full name" required>
-    <input name="password" type="password" placeholder="Password (8+)" minlength="8" required>
-    <button>Add</button>
+
+  <section class="card scroll" aria-labelledby="h-work">
+    <h2 id="h-work" data-i18n="w.tasks.all">Beats and tasks</h2>
+    <table id="work"></table>
+  </section>
+
+  <section class="card" aria-labelledby="h-zones">
+    <h2 id="h-zones" data-i18n="w.zones">Zones</h2>
+    <form id="zoneform" class="grid">
+      <label>
+        <span data-i18n="w.zone.name">Zone name</span>
+        <input name="name" maxlength="80" required>
+      </label>
+      <label>
+        <span data-i18n="w.zone.lat">Latitude</span>
+        <input name="lat" type="number" step="any" min="-90" max="90" required>
+      </label>
+      <label>
+        <span data-i18n="w.zone.lng">Longitude</span>
+        <input name="lng" type="number" step="any" min="-180" max="180" required>
+      </label>
+      <label>
+        <span data-i18n="w.zone.radius">Radius (metres)</span>
+        <input name="radius_m" type="number" min="20" max="50000" value="300" required>
+      </label>
+      <label class="admin-only" hidden>
+        <span data-i18n="w.station">Station</span>
+        <select name="station_id"></select>
+      </label>
+      <div class="end"><button data-i18n="w.zone.add">Add zone</button></div>
+    </form>
+    <div class="scroll"><table id="zonelist"></table></div>
+  </section>
+
+  <section class="card scroll" aria-labelledby="h-people">
+    <h2 id="h-people" data-i18n="w.officers">Officers</h2>
+    <table id="people"></table>
+  </section>
+
+  <form id="add" class="card">
+    <h2 data-i18n="w.add.title">Add officer</h2>
+    <div class="grid">
+      <label>
+        <span data-i18n="w.badge">Badge number</span>
+        <input name="badge" required maxlength="20" autocapitalize="characters">
+      </label>
+      <label>
+        <span data-i18n="w.fullname">Full name</span>
+        <input name="name" required maxlength="80">
+      </label>
+      <label>
+        <span data-i18n="w.add.password">Password (8+)</span>
+        <input name="password" type="password" minlength="8" required autocomplete="new-password">
+      </label>
+      <label class="admin-only" hidden>
+        <span data-i18n="w.col.role">Role</span>
+        <select name="role"></select>
+      </label>
+      <label class="admin-only" hidden>
+        <span data-i18n="w.station">Station</span>
+        <select name="station_id"></select>
+      </label>
+    </div>
+    <button data-i18n="w.add">Add</button>
   </form>
+
+  <form id="filters" class="card">
+    <h2 data-i18n="w.filters">Filters</h2>
+    <div class="grid">
+      <label>
+        <span data-i18n="w.from">From</span>
+        <input type="date" name="from">
+      </label>
+      <label>
+        <span data-i18n="w.to">To</span>
+        <input type="date" name="to">
+      </label>
+      <label>
+        <span data-i18n="w.officer">Officer</span>
+        <select name="officer"></select>
+      </label>
+      <label>
+        <span data-i18n="w.col.type">Type</span>
+        <select name="type"></select>
+      </label>
+      <label class="admin-only" hidden>
+        <span data-i18n="w.station">Station</span>
+        <select name="station"></select>
+      </label>
+    </div>
+    <div class="row">
+      <a id="csv" class="ghost-btn" href="/api/export.csv" data-i18n="w.csv">Download CSV</a>
+      <a id="pdf" class="ghost-btn" href="/api/export.pdf" data-i18n="w.pdf">Download PDF</a>
+    </div>
+  </form>
+
+  <section class="card" aria-labelledby="h-att">
+    <h2 id="h-att" data-i18n="w.attendance">Attendance</h2>
+    <div class="scroll"><table id="att"></table></div>
+    <p class="row pager"><span id="att-count" class="muted"></span><button id="att-more" type="button" class="ghost-btn" hidden data-i18n="w.more">Load more</button></p>
+  </section>
+  <section class="card" aria-labelledby="h-rep">
+    <h2 id="h-rep" data-i18n="w.reports">Activity reports</h2>
+    <div class="scroll"><table id="rep"></table></div>
+    <p class="row pager"><span id="rep-count" class="muted"></span><button id="rep-more" type="button" class="ghost-btn" hidden data-i18n="w.more">Load more</button></p>
+  </section>
+
+  <section class="admin-only" hidden>
+    <form id="stationform" class="card">
+      <h2 data-i18n="w.stations">Stations</h2>
+      <div class="row">
+        <label class="grow">
+          <span class="sr" data-i18n="w.station.name">Station name</span>
+          <input name="name" maxlength="80" required data-i18n-placeholder="w.station.name">
+        </label>
+        <button data-i18n="w.station.add">Add station</button>
+      </div>
+      <ul id="stationlist" class="plain"></ul>
+    </form>
+    <div class="card scroll">
+      <h2 data-i18n="w.staff">Supervisors and admins</h2>
+      <table id="staff"></table>
+    </div>
+    <div class="card">
+      <h2 data-i18n="w.audit">Audit log</h2>
+      <div class="scroll"><table id="audit"></table></div>
+      <p class="row pager"><button id="audit-more" type="button" class="ghost-btn" hidden data-i18n="w.more">Load more</button></p>
+    </div>
+  </section>
 </main>
-<form id="password" class="card narrow" hidden><h2>Change password</h2>
-  <input name="current" type="password" placeholder="Current password" required>
-  <input name="next" type="password" placeholder="New password (8+)" minlength="8" required><button>Change</button></form>
-<script src="/app.js"></script>
+
+<form id="password" class="card narrow" hidden>
+  <h2 data-i18n="w.pw.title">Change password</h2>
+  <label class="sr" for="p-cur" data-i18n="w.pw.current">Current password</label>
+  <input id="p-cur" name="current" type="password" autocomplete="current-password" data-i18n-placeholder="w.pw.current" required>
+  <label class="sr" for="p-new" data-i18n="w.pw.next">New password (8+)</label>
+  <input id="p-new" name="next" type="password" minlength="8" autocomplete="new-password" data-i18n-placeholder="w.pw.next" required>
+  <button data-i18n="w.pw.change">Change</button>
+</form>
+</div>
+<script src="/vendor/leaflet/leaflet.js"></script>
+<script type="module" src="/app.js"></script>
+</body>
 </html>

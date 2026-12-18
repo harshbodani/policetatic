@@ -1,0 +1,32 @@
+{
+  "en": {
+    "app.name": "Policetatic",
+    "type.Patrol": "Patrol", "type.Incident": "Incident", "type.Investigation": "Investigation",
+    "type.Public interaction": "Public interaction", "type.Other": "Other",
+    "priority.low": "Low", "priority.normal": "Normal", "priority.high": "High",
+    "recur.none": "Does not repeat", "recur.daily": "Daily", "recur.weekly": "Weekly",
+    "flag.outside-zone": "Outside assigned zone", "flag.no-location": "Location not shared",
+    "role.officer": "Officer", "role.supervisor": "Supervisor", "role.admin": "Admin",
+    "lang.en": "English", "lang.hi": "हिन्दी", "lang.gu": "ગુજરાતી"
+  },
+  "hi": {
+    "app.name": "पुलिसटैटिक",
+    "type.Patrol": "गश्त", "type.Incident": "घटना", "type.Investigation": "जांच",
+    "type.Public interaction": "जनसंपर्क", "type.Other": "अन्य",
+    "priority.low": "कम", "priority.normal": "सामान्य", "priority.high": "उच्च",
+    "recur.none": "दोहराव नहीं", "recur.daily": "प्रतिदिन", "recur.weekly": "प्रति सप्ताह",
+    "flag.outside-zone": "निर्धारित क्षेत्र के बाहर", "flag.no-location": "स्थान साझा नहीं किया",
+    "role.officer": "पुलिसकर्मी", "role.supervisor": "पर्यवेक्षक", "role.admin": "प्रशासक",
+    "lang.en": "English", "lang.hi": "हिन्दी", "lang.gu": "ગુજરાતી"
+  },
+  "gu": {
+    "app.name": "પોલીસટેટિક",
+    "type.Patrol": "પેટ્રોલિંગ", "type.Incident": "ઘટના", "type.Investigation": "તપાસ",
+    "type.Public interaction": "જાહેર સંપર્ક", "type.Other": "અન્ય",
+    "priority.low": "ઓછી", "priority.normal": "સામાન્ય", "priority.high": "ઉચ્ચ",
+    "recur.none": "પુનરાવર્તન નહીં", "recur.daily": "દરરોજ", "recur.weekly": "દર અઠવાડિયે",
+    "flag.outside-zone": "નિર્ધારિત ઝોનની બહાર", "flag.no-location": "સ્થાન શેર કર્યું નથી",
+    "role.officer": "પોલીસ કર્મચારી", "role.supervisor": "સુપરવાઇઝર", "role.admin": "એડમિન",
+    "lang.en": "English", "lang.hi": "हिन्दी", "lang.gu": "ગુજરાતી"
+  }
+}
